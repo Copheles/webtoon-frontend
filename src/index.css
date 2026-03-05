@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 214 56% 98%;
+    --foreground: 221 63% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 221 63% 12%;
+    --primary: 215 98% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 209 82% 94%;
+    --secondary-foreground: 221 63% 15%;
+    --muted: 212 45% 93%;
+    --muted-foreground: 220 21% 35%;
+    --accent: 220 100% 93%;
+    --accent-foreground: 222 58% 18%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 30% 83%;
+    --input: 214 30% 83%;
+    --ring: 215 98% 52%;
+    --radius: 0.8rem;
+  }
+
+  .dark {
+    --background: 225 70% 4%;
+    --foreground: 213 100% 96%;
+    --card: 223 55% 10%;
+    --card-foreground: 213 100% 96%;
+    --primary: 214 94% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 221 45% 18%;
+    --secondary-foreground: 210 100% 95%;
+    --muted: 221 37% 15%;
+    --muted-foreground: 213 28% 71%;
+    --accent: 219 71% 21%;
+    --accent-foreground: 211 100% 95%;
+    --destructive: 0 63% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 219 38% 21%;
+    --input: 219 38% 21%;
+    --ring: 214 94% 55%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    font-family:
+      Inter,
+      "Segoe UI",
+      Roboto,
+      Helvetica,
+      Arial,
+      sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  a {
+    @apply text-primary;
+  }
+}
