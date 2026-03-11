@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchMe, login, logout, register } from "@/features/auth/auth.api";
+import { login, logout, register } from "@/features/auth/auth.api";
 import { authKeys } from "@/features/auth/auth.keys";
+import { fetchProfile } from "@/features/profile/profile.api";
+import { profileKeys } from "@/features/profile/profile.keys";
 import { clearSession, setHydrated, setSession } from "@/features/auth/auth.slice";
 import { useAppDispatch } from "@/store/hooks";
 import type { LoginPayload, RegisterPayload } from "@/types/auth";
@@ -9,27 +11,27 @@ import type { LoginPayload, RegisterPayload } from "@/types/auth";
 export function useBootstrapAuth() {
   const dispatch = useAppDispatch();
 
-  const meQuery = useQuery({
-    queryKey: authKeys.me(),
-    queryFn: fetchMe,
+  const profileQuery = useQuery({
+    queryKey: profileKeys.detail(),
+    queryFn: fetchProfile,
     retry: false,
     staleTime: 60_000,
   });
 
   useEffect(() => {
-    if (meQuery.isSuccess) {
-      dispatch(setSession(meQuery.data));
+    if (profileQuery.isSuccess) {
+      dispatch(setSession(profileQuery.data));
       dispatch(setHydrated(true));
       return;
     }
 
-    if (meQuery.isError) {
+    if (profileQuery.isError) {
       dispatch(clearSession());
       dispatch(setHydrated(true));
     }
-  }, [dispatch, meQuery.data, meQuery.isError, meQuery.isSuccess]);
+  }, [dispatch, profileQuery.data, profileQuery.isError, profileQuery.isSuccess]);
 
-  return meQuery;
+  return profileQuery;
 }
 
 export function useLoginMutation() {
@@ -41,7 +43,8 @@ export function useLoginMutation() {
     onSuccess: async (user) => {
       dispatch(setSession(user));
       dispatch(setHydrated(true));
-      await queryClient.invalidateQueries({ queryKey: authKeys.me() });
+      await queryClient.invalidateQueries({ queryKey: authKeys.all });
+      await queryClient.invalidateQueries({ queryKey: profileKeys.all });
     },
   });
 }
@@ -55,7 +58,8 @@ export function useRegisterMutation() {
     onSuccess: async (user) => {
       dispatch(setSession(user));
       dispatch(setHydrated(true));
-      await queryClient.invalidateQueries({ queryKey: authKeys.me() });
+      await queryClient.invalidateQueries({ queryKey: authKeys.all });
+      await queryClient.invalidateQueries({ queryKey: profileKeys.all });
     },
   });
 }
@@ -68,7 +72,8 @@ export function useLogoutMutation() {
     mutationFn: logout,
     onSuccess: async () => {
       dispatch(clearSession());
-      await queryClient.invalidateQueries({ queryKey: authKeys.me() });
+      await queryClient.invalidateQueries({ queryKey: authKeys.all });
+      await queryClient.invalidateQueries({ queryKey: profileKeys.all });
     },
   });
 }

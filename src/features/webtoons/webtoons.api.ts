@@ -16,6 +16,7 @@ export type WebtoonListParams = {
   title?: string;
   author?: string;
   type?: WebtoonType;
+  genreId?: string;
   sortBy?: "createdAt" | "updatedAt" | "title" | "releasedAt";
   sortOrder?: "asc" | "desc";
 };
@@ -50,6 +51,7 @@ export async function fetchWebtoons(params: WebtoonListParams): Promise<WebtoonL
     title: params.title,
     author: params.author,
     type: params.type,
+    genreId: params.genreId,
     sortBy: params.sortBy,
     sortOrder: params.sortOrder,
   });

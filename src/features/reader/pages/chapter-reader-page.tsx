@@ -1,128 +1,161 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { AuthImage } from "@/components/auth-image";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getChapterPageImageUrl } from "@/features/webtoons/webtoons.api";
 import { useChapterQuery } from "@/features/webtoons/webtoons.hooks";
-import { toApiClientError } from "@/lib/api-client";
+import { ApiClientError, toApiClientError } from "@/lib/api-client";
 
-function parsePage(value: string | null, fallback: number): number {
-  if (!value) return fallback;
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
-  return parsed;
-}
-
+/**
+ * Chapter reader: fetches chapter metadata, then loads each page image 1-by-1
+ * through the backend (auth required). Simple flow: one API call for metadata,
+ * one request per image.
+ */
 export function ChapterReaderPage() {
   const navigate = useNavigate();
   const { webtoonId = "", chapterId = "" } = useParams<{
     webtoonId: string;
     chapterId: string;
   }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+
   const chapterQuery = useChapterQuery(webtoonId, chapterId);
-  const [imageFailed, setImageFailed] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [progress, setProgress] = useState(0);
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const lastScrollY = useRef(0);
 
-  const selectedPage = parsePage(searchParams.get("p"), 1);
-  const totalPages = chapterQuery.data?.chapter.totalPages ?? 1;
-  const clampedPage = Math.min(Math.max(selectedPage, 1), totalPages);
+  const totalPages = chapterQuery.data?.chapter.totalPages ?? 0;
 
-  const imageUrl = useMemo(
-    () => getChapterPageImageUrl(webtoonId, chapterId, clampedPage),
-    [chapterId, clampedPage, webtoonId],
-  );
+  const handleScroll = useCallback(() => {
+    const el = containerRef.current;
+    if (!el || totalPages === 0) return;
 
-  const setPage = (pageNumber: number) => {
-    const next = new URLSearchParams(searchParams);
-    if (pageNumber <= 1) next.delete("p");
-    else next.set("p", String(pageNumber));
-    setSearchParams(next);
-    setImageFailed(false);
-  };
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const scrollable = scrollHeight - clientHeight;
+    const pct = scrollable > 0 ? Math.min(100, (scrollTop / scrollable) * 100) : 0;
+    setProgress(pct);
+
+    if (scrollTop > lastScrollY.current && scrollTop > 80) {
+      setHeaderVisible(false);
+    } else {
+      setHeaderVisible(true);
+    }
+    lastScrollY.current = scrollTop;
+  }, [totalPages]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.addEventListener("scroll", handleScroll, { passive: true });
+    return () => el.removeEventListener("scroll", handleScroll);
+  }, [handleScroll]);
+
+  useEffect(() => {
+    if (
+      chapterQuery.isError &&
+      chapterQuery.error instanceof ApiClientError &&
+      chapterQuery.error.statusCode === 401
+    ) {
+      const redirect = `/webtoons/${webtoonId}/chapters/${chapterId}/read`;
+      navigate(`/login?redirect=${encodeURIComponent(redirect)}`, { replace: true });
+    }
+  }, [chapterQuery.isError, chapterQuery.error, navigate, webtoonId, chapterId]);
 
   if (chapterQuery.isPending) {
-    return <Skeleton className="h-[440px] w-full" />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <Skeleton className="h-[60vh] w-full max-w-md rounded-lg bg-muted" />
+      </div>
+    );
   }
 
   if (chapterQuery.isError) {
     return (
-      <Alert className="border-destructive/50 bg-destructive/5">
-        <AlertTitle>Could not load chapter</AlertTitle>
-        <AlertDescription>{toApiClientError(chapterQuery.error).message}</AlertDescription>
-      </Alert>
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <Alert className="max-w-md border-red-500/30 bg-red-500/10">
+          <AlertTitle>Could not load chapter</AlertTitle>
+          <AlertDescription>
+            {toApiClientError(chapterQuery.error).message}
+          </AlertDescription>
+          <Button asChild className="mt-4">
+            <Link to={`/webtoons/${webtoonId}#chapters`}>Back to chapters</Link>
+          </Button>
+        </Alert>
+      </div>
     );
   }
 
   const chapter = chapterQuery.data?.chapter;
   if (!chapter) {
     return (
-      <Alert>
-        <AlertTitle>Chapter not found</AlertTitle>
-      </Alert>
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <Alert className="max-w-md">
+          <AlertTitle>Chapter not found</AlertTitle>
+          <Button asChild className="mt-4">
+            <Link to={`/webtoons/${webtoonId}#chapters`}>Back to chapters</Link>
+          </Button>
+        </Alert>
+      </div>
     );
   }
 
+  const pageNumbers = Array.from({ length: chapter.totalPages }, (_, i) => i + 1);
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">
-          Chapter {chapter.number}
-          {chapter.title ? ` - ${chapter.title}` : ""}
-        </h1>
-        <Button asChild variant="outline">
-          <Link to={`/webtoons/${webtoonId}/read`}>Back to chapters</Link>
+    <div className="relative flex h-full flex-col">
+      <header
+        className={`fixed left-0 right-0 top-0 z-40 flex items-center justify-between gap-4 bg-gradient-to-b from-black/90 to-transparent px-4 py-3 transition-transform duration-300 ${
+          headerVisible ? "translate-y-0" : "-translate-y-full"
+        }`}
+      >
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="text-white hover:bg-white/20 hover:text-white"
+        >
+          <Link to={`/webtoons/${webtoonId}#chapters`}>← Chapters</Link>
         </Button>
+        <h1 className="truncate text-sm font-medium text-white/90">
+          Ch. {chapter.number}
+          {chapter.title ? ` — ${chapter.title}` : ""}
+        </h1>
+        <div className="w-20" />
+      </header>
+
+      <div className="fixed left-0 right-0 top-0 z-50 h-0.5 bg-muted-foreground/20">
+        <div
+          className="h-full bg-primary transition-all duration-150"
+          style={{ width: `${progress}%` }}
+        />
       </div>
 
-      <Card>
-        <CardContent className="space-y-4 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-            <p className="text-sm text-muted-foreground">
-              Page {clampedPage} of {chapter.totalPages}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPage(clampedPage - 1)}
-                disabled={clampedPage <= 1}
-              >
-                Previous
-              </Button>
-              <Button
-                type="button"
-                onClick={() => setPage(clampedPage + 1)}
-                disabled={clampedPage >= chapter.totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-hidden rounded-lg border bg-muted">
-            {!imageFailed ? (
-              <img
-                key={imageUrl}
-                src={imageUrl}
-                alt={`Chapter ${chapter.number} page ${clampedPage}`}
-                className="mx-auto max-h-[80vh] w-auto"
-                onError={() => setImageFailed(true)}
+      <div
+        ref={containerRef}
+        className="flex-1 overflow-y-auto overscroll-contain"
+        style={{ scrollBehavior: "smooth" }}
+      >
+        <div className="flex min-h-full flex-col items-center pt-12 pb-8">
+          {pageNumbers.map((pageNum) => (
+            <div
+              key={pageNum}
+              className="w-full max-w-2xl px-2 sm:px-4"
+            >
+              <AuthImage
+                src={getChapterPageImageUrl(webtoonId, chapterId, pageNum)}
+                alt={`Page ${pageNum}`}
+                className="block w-full object-contain"
+                loading={pageNum <= 3 ? "eager" : "lazy"}
+                variant="dark"
               />
-            ) : (
-              <div className="space-y-3 p-6 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Could not load this page image. Your session may have expired.
-                </p>
-                <Button type="button" onClick={() => navigate("/login")}>
-                  Login again
-                </Button>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="h-8" />
     </div>
   );
 }

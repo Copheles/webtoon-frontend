@@ -5,13 +5,13 @@ import { useAppDispatch } from "@/store/hooks";
 
 export function AppBootstrap() {
   const dispatch = useAppDispatch();
-  const meQuery = useBootstrapAuth();
+  const profileQuery = useBootstrapAuth();
 
   useEffect(() => {
-    if (meQuery.isPaused) {
+    if (profileQuery.isPaused) {
       dispatch(setHydrated(true));
     }
-  }, [dispatch, meQuery.isPaused]);
+  }, [dispatch, profileQuery.isPaused]);
 
   return null;
 }

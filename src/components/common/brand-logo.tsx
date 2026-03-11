@@ -14,7 +14,7 @@ export function BrandLogo({ className }: BrandLogoProps) {
     <img
       src={theme === "dark" ? darkLogo : lightLogo}
       alt="Blue Sky MMW"
-      className={cn("h-14 w-auto rounded-lg object-contain", className)}
+      className={cn("h-18 w-auto rounded-lg object-contain", className)}
       loading="lazy"
     />
   );

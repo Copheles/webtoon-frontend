@@ -24,11 +24,16 @@ export function useWebtoonDetailQuery(webtoonId: string) {
   });
 }
 
-export function useChaptersQuery(webtoonId: string, params: ChapterListParams) {
+export function useChaptersQuery(
+  webtoonId: string,
+  params: ChapterListParams,
+  options?: { enabled?: boolean },
+) {
+  const enabled = options?.enabled ?? webtoonId.length > 0;
   return useQuery({
     queryKey: webtoonKeys.chapters(webtoonId, params),
     queryFn: () => fetchChapters(webtoonId, params),
-    enabled: webtoonId.length > 0,
+    enabled: webtoonId.length > 0 && enabled,
   });
 }
 

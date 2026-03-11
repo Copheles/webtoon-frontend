@@ -2,6 +2,12 @@ import type { PaginationMeta } from "@/types/api";
 
 export type WebtoonType = "BOYLOVE" | "GIRLLOVE" | "NORMAL";
 
+export type Genre = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
 export type Webtoon = {
   id: string;
   title: string;
@@ -14,6 +20,7 @@ export type Webtoon = {
   postedById: string;
   createdAt: string;
   updatedAt: string;
+  genres?: Genre[];
   _count?: {
     chapters: number;
   };

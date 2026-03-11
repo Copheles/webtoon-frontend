@@ -1,7 +1,17 @@
+/**
+ * @file api-client.ts
+ * @description Backend API သို့ HTTP request များ ပို့ခြင်း
+ *
+ * withCredentials: true - cookie (session) များ အလိုအလျောက် ပို့သည်
+ * ထို့ကြောင့် login ပြီးပါက API များကို auth လိုအပ်သော endpoint များသို့ ခေါ်နိုင်သည်
+ *
+ * unwrapResponse - response.data.data ကို ထုတ်ယူပြီး error ဖြစ်ပါက ApiClientError ပစ်သည်
+ */
 import axios, { AxiosError, type AxiosResponse } from "axios";
 import { env } from "@/lib/env";
 import type { ApiErrorResponse, ApiSuccess } from "@/types/api";
 
+/** API error ကို statusCode နှင့်အတူ ပြန်ခြင်း - 401 ဖြစ်ပါက login redirect လုပ်နိုင်သည် */
 export class ApiClientError extends Error {
   readonly statusCode: number;
 
@@ -18,6 +28,14 @@ export const apiClient = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+});
+
+/** Remove Content-Type for FormData so browser sets multipart boundary */
+apiClient.interceptors.request.use((config) => {
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
+  }
+  return config;
 });
 
 export function toApiClientError(error: unknown): ApiClientError {
@@ -38,6 +56,7 @@ export function toApiClientError(error: unknown): ApiClientError {
   return new ApiClientError("Unknown request error", 500);
 }
 
+/** API response မှ data ကို ထုတ်ယူသည် - error ဖြစ်ပါက ApiClientError ပစ်သည် */
 export async function unwrapResponse<T>(
   request: Promise<AxiosResponse<ApiSuccess<T>>>,
 ): Promise<T> {
