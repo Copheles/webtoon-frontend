@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchChapter,
+  fetchChapterReadUrls,
   fetchChapters,
   fetchWebtoon,
   fetchWebtoons,
@@ -42,5 +43,19 @@ export function useChapterQuery(webtoonId: string, chapterId: string) {
     queryKey: webtoonKeys.chapter(webtoonId, chapterId),
     queryFn: () => fetchChapter(webtoonId, chapterId),
     enabled: webtoonId.length > 0 && chapterId.length > 0,
+  });
+}
+
+export function useChapterReadUrlsQuery(
+  webtoonId: string,
+  chapterId: string,
+  options?: { enabled?: boolean; expiresIn?: number },
+) {
+  const enabled = options?.enabled ?? (webtoonId.length > 0 && chapterId.length > 0);
+  return useQuery({
+    queryKey: webtoonKeys.chapterReadUrls(webtoonId, chapterId, options?.expiresIn),
+    queryFn: () =>
+      fetchChapterReadUrls(webtoonId, chapterId, options?.expiresIn),
+    enabled,
   });
 }

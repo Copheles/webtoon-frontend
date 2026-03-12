@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AuthImage } from "@/components/auth-image";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getChapterPageImageUrl } from "@/features/webtoons/webtoons.api";
-import { useChapterQuery } from "@/features/webtoons/webtoons.hooks";
+import {
+  useChapterQuery,
+  useChapterReadUrlsQuery,
+} from "@/features/webtoons/webtoons.hooks";
 import { ApiClientError, toApiClientError } from "@/lib/api-client";
 
 /**
- * Chapter reader: fetches chapter metadata, then loads each page image 1-by-1
- * through the backend (auth required). Simple flow: one API call for metadata,
- * one request per image.
+ * Chapter reader: fetches chapter metadata + presigned R2 URLs, then loads
+ * each page image directly from R2 (no backend proxy). One API call for
+ * metadata, one for read-urls, then direct R2 fetches per image.
  */
 export function ChapterReaderPage() {
   const navigate = useNavigate();
@@ -21,12 +24,30 @@ export function ChapterReaderPage() {
   }>();
 
   const chapterQuery = useChapterQuery(webtoonId, chapterId);
+  const readUrlsQuery = useChapterReadUrlsQuery(webtoonId, chapterId, {
+    enabled: !!chapterQuery.data?.chapter,
+    expiresIn: 3600,
+  });
+
   const containerRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
   const [headerVisible, setHeaderVisible] = useState(true);
   const lastScrollY = useRef(0);
 
   const totalPages = chapterQuery.data?.chapter.totalPages ?? 0;
+  const pageUrlMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    readUrlsQuery.data?.pages.forEach((p) => {
+      map[p.pageNumber] = p.url;
+    });
+    return map;
+  }, [readUrlsQuery.data?.pages]);
+
+  const useDirectR2 = readUrlsQuery.isSuccess && readUrlsQuery.data.pages.length > 0;
+  const useProxyFallback =
+    readUrlsQuery.isError &&
+    readUrlsQuery.error instanceof ApiClientError &&
+    readUrlsQuery.error.statusCode === 503;
 
   const handleScroll = useCallback(() => {
     const el = containerRef.current;
@@ -53,15 +74,15 @@ export function ChapterReaderPage() {
   }, [handleScroll]);
 
   useEffect(() => {
+    const err = chapterQuery.error ?? readUrlsQuery.error;
     if (
-      chapterQuery.isError &&
-      chapterQuery.error instanceof ApiClientError &&
-      chapterQuery.error.statusCode === 401
+      err instanceof ApiClientError &&
+      err.statusCode === 401
     ) {
       const redirect = `/webtoons/${webtoonId}/chapters/${chapterId}/read`;
       navigate(`/login?redirect=${encodeURIComponent(redirect)}`, { replace: true });
     }
-  }, [chapterQuery.isError, chapterQuery.error, navigate, webtoonId, chapterId]);
+  }, [chapterQuery.error, readUrlsQuery.error, navigate, webtoonId, chapterId]);
 
   if (chapterQuery.isPending) {
     return (
@@ -78,6 +99,27 @@ export function ChapterReaderPage() {
           <AlertTitle>Could not load chapter</AlertTitle>
           <AlertDescription>
             {toApiClientError(chapterQuery.error).message}
+          </AlertDescription>
+          <Button asChild className="mt-4">
+            <Link to={`/webtoons/${webtoonId}#chapters`}>Back to chapters</Link>
+          </Button>
+        </Alert>
+      </div>
+    );
+  }
+
+  if (
+    chapterQuery.isSuccess &&
+    !useDirectR2 &&
+    !useProxyFallback &&
+    readUrlsQuery.isError
+  ) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <Alert className="max-w-md border-red-500/30 bg-red-500/10">
+          <AlertTitle>Could not load images</AlertTitle>
+          <AlertDescription>
+            {toApiClientError(readUrlsQuery.error).message}
           </AlertDescription>
           <Button asChild className="mt-4">
             <Link to={`/webtoons/${webtoonId}#chapters`}>Back to chapters</Link>
@@ -138,20 +180,47 @@ export function ChapterReaderPage() {
         style={{ scrollBehavior: "smooth" }}
       >
         <div className="flex min-h-full flex-col items-center pt-12 pb-8">
-          {pageNumbers.map((pageNum) => (
-            <div
-              key={pageNum}
-              className="w-full max-w-2xl px-2 sm:px-4"
-            >
-              <AuthImage
-                src={getChapterPageImageUrl(webtoonId, chapterId, pageNum)}
-                alt={`Page ${pageNum}`}
-                className="block w-full object-contain"
-                loading={pageNum <= 3 ? "eager" : "lazy"}
-                variant="dark"
-              />
-            </div>
-          ))}
+          {pageNumbers.map((pageNum) => {
+            if (useDirectR2 && pageUrlMap[pageNum]) {
+              return (
+                <div
+                  key={pageNum}
+                  className="w-full max-w-2xl px-2 sm:px-4"
+                >
+                  <img
+                    src={pageUrlMap[pageNum]}
+                    alt={`Page ${pageNum}`}
+                    className="block w-full object-contain"
+                    loading={pageNum <= 3 ? "eager" : "lazy"}
+                  />
+                </div>
+              );
+            }
+            if (useProxyFallback) {
+              return (
+                <div
+                  key={pageNum}
+                  className="w-full max-w-2xl px-2 sm:px-4"
+                >
+                  <AuthImage
+                    src={`${getChapterPageImageUrl(webtoonId, chapterId, pageNum)}?v=${encodeURIComponent(chapter.updatedAt)}`}
+                    alt={`Page ${pageNum}`}
+                    className="block w-full object-contain"
+                    loading={pageNum <= 3 ? "eager" : "lazy"}
+                    variant="dark"
+                  />
+                </div>
+              );
+            }
+            return (
+              <div
+                key={pageNum}
+                className="w-full max-w-2xl px-2 sm:px-4 flex min-h-[200px] items-center justify-center border border-white/20 bg-white/10 rounded-md"
+              >
+                <span className="text-sm text-white/70">Loading...</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 

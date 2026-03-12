@@ -104,3 +104,20 @@ export function getChapterPageImageUrl(
 ): string {
   return `${env.apiUrl}/webtoons/${webtoonId}/chapters/${chapterId}/pages/${pageNumber}`;
 }
+
+export type ChapterReadUrlsResponse = {
+  pages: Array<{ pageNumber: number; url: string; expiresAt: string }>;
+};
+
+export async function fetchChapterReadUrls(
+  webtoonId: string,
+  chapterId: string,
+  expiresIn?: number,
+): Promise<ChapterReadUrlsResponse> {
+  const query = expiresIn != null ? `?expiresIn=${expiresIn}` : "";
+  return unwrapResponse<ChapterReadUrlsResponse>(
+    apiClient.get<ApiSuccess<ChapterReadUrlsResponse>>(
+      `/webtoons/${webtoonId}/chapters/${chapterId}/read-urls${query}`,
+    ),
+  );
+}

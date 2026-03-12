@@ -11,4 +11,6 @@ export const webtoonKeys = {
     [...webtoonKeys.all, "chapters", webtoonId, params] as const,
   chapter: (webtoonId: string, chapterId: string) =>
     [...webtoonKeys.all, "chapter", webtoonId, chapterId] as const,
+  chapterReadUrls: (webtoonId: string, chapterId: string, expiresIn?: number) =>
+    [...webtoonKeys.all, "chapterReadUrls", webtoonId, chapterId, expiresIn] as const,
 };
